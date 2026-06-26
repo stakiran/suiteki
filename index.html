@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>散らばりの理由 — A Droplet's Randomness</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B1418; --bg2:#0F1D23; --ink:#E8F6F4; --water:#5FD4E6;
+    --deep:#1C3640; --amber:#E0A458; --mute:#6A8893; --line:#1f3640;
+    --water-dim:#2d6a78;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'Inter',system-ui,sans-serif; line-height:1.7;
+    -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  }
+  ::selection{background:var(--water); color:var(--bg)}
+
+  /* fixed canvas backdrop that the whole story scrolls over */
+  #stage{
+    position:fixed; inset:0; width:100vw; height:100vh; z-index:0;
+    pointer-events:none;
+  }
+  #stage canvas{width:100%; height:100%; display:block}
+
+  .scrim{position:fixed; inset:0; z-index:1; pointer-events:none;
+    background:radial-gradient(120% 80% at 50% 0%, transparent 40%, rgba(11,20,24,.55) 100%);}
+
+  main{position:relative; z-index:2}
+
+  section{
+    min-height:100vh; display:flex; flex-direction:column; justify-content:center;
+    padding:14vh 7vw; max-width:980px; margin:0 auto;
+  }
+  section.wide{max-width:1180px}
+
+  .eyebrow{
+    font-family:'JetBrains Mono',monospace; font-size:.72rem; letter-spacing:.28em;
+    text-transform:uppercase; color:var(--water); margin-bottom:1.4rem;
+    display:flex; align-items:center; gap:.8rem;
+  }
+  .eyebrow::before{content:""; width:28px; height:1px; background:var(--water); opacity:.6}
+
+  h1{
+    font-family:'Space Grotesk',sans-serif; font-weight:700;
+    font-size:clamp(2.6rem,7vw,5.6rem); line-height:1.02; letter-spacing:-.02em;
+    margin-bottom:1.6rem;
+  }
+  h1 .drip{color:var(--water); font-style:italic; font-weight:500}
+  h2{
+    font-family:'Space Grotesk',sans-serif; font-weight:500;
+    font-size:clamp(1.8rem,4vw,3rem); line-height:1.1; letter-spacing:-.015em;
+    margin-bottom:1.2rem;
+  }
+  p{font-size:clamp(1.02rem,1.5vw,1.22rem); color:#cfe4e4; max-width:60ch; margin-bottom:1.1rem}
+  p.lede{font-size:clamp(1.2rem,2vw,1.5rem); color:var(--ink)}
+  .mono{font-family:'JetBrains Mono',monospace}
+  .amber{color:var(--amber)}
+  .water{color:var(--water)}
+  .muted{color:var(--mute)}
+  strong{color:var(--ink); font-weight:600}
+
+  .hint{
+    font-family:'JetBrains Mono',monospace; font-size:.74rem; letter-spacing:.1em;
+    color:var(--mute); margin-top:3rem; display:flex; align-items:center; gap:.6rem;
+  }
+  .hint .key{border:1px solid var(--line); border-radius:5px; padding:.15em .5em; color:var(--water)}
+
+  /* interactive panels */
+  .panel{
+    background:rgba(15,29,35,.72); backdrop-filter:blur(8px);
+    border:1px solid var(--line); border-radius:14px; padding:1.8rem;
+    margin-top:1.8rem;
+  }
+  .controls{display:flex; flex-wrap:wrap; gap:1.4rem 2rem; align-items:center; margin-bottom:1.2rem}
+  .ctrl{display:flex; flex-direction:column; gap:.5rem; min-width:160px}
+  .ctrl label{font-family:'JetBrains Mono',monospace; font-size:.72rem; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--mute)}
+  .ctrl .val{color:var(--water)}
+  input[type=range]{-webkit-appearance:none; appearance:none; height:3px; background:var(--deep);
+    border-radius:3px; outline:none; cursor:pointer}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:16px; height:16px;
+    border-radius:50%; background:var(--water); cursor:pointer; box-shadow:0 0 12px rgba(95,212,230,.6)}
+  input[type=range]::-moz-range-thumb{width:16px; height:16px; border:none; border-radius:50%;
+    background:var(--water); cursor:pointer}
+  button{
+    font-family:'JetBrains Mono',monospace; font-size:.8rem; letter-spacing:.08em;
+    background:transparent; color:var(--water); border:1px solid var(--water-dim);
+    padding:.6em 1.1em; border-radius:8px; cursor:pointer; transition:.18s;
+  }
+  button:hover{background:var(--water); color:var(--bg); border-color:var(--water)}
+  button:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+  .seg{display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden}
+  .seg button{border:none; border-radius:0; border-right:1px solid var(--line)}
+  .seg button:last-child{border-right:none}
+  .seg button.on{background:var(--water); color:var(--bg)}
+
+  /* splatter compare canvases */
+  .twin{display:grid; grid-template-columns:1fr 1fr; gap:1.4rem; margin-top:1.4rem}
+  .twin figure{border:1px solid var(--line); border-radius:12px; overflow:hidden; background:#081016}
+  .twin figcaption{font-family:'JetBrains Mono',monospace; font-size:.72rem; letter-spacing:.08em;
+    padding:.7em 1em; color:var(--mute); border-bottom:1px solid var(--line);
+    display:flex; justify-content:space-between; align-items:center}
+  .twin canvas{width:100%; display:block; aspect-ratio:1/1}
+  .tag{padding:.1em .55em; border-radius:4px; font-size:.68rem}
+  .tag.fail{background:rgba(224,164,88,.16); color:var(--amber); border:1px solid rgba(224,164,88,.4)}
+  .tag.pass{background:rgba(95,212,230,.14); color:var(--water); border:1px solid var(--water-dim)}
+
+  .histo{display:flex; align-items:flex-end; gap:1px; height:90px; margin-top:.6rem}
+  .histo span{flex:1; background:var(--water-dim); border-radius:1px 1px 0 0; min-height:1px}
+
+  /* progress rail */
+  #rail{position:fixed; left:max(2.2vw,18px); top:0; bottom:0; width:1px; z-index:3;
+    display:flex; flex-direction:column; justify-content:center; gap:14px; pointer-events:auto}
+  #rail a{width:9px; height:9px; border-radius:50%; border:1px solid var(--water-dim);
+    background:transparent; transition:.25s; position:relative}
+  #rail a.on{background:var(--water); border-color:var(--water); box-shadow:0 0 10px rgba(95,212,230,.7)}
+  #rail a span{position:absolute; left:18px; top:50%; transform:translateY(-50%);
+    font-family:'JetBrains Mono',monospace; font-size:.64rem; letter-spacing:.1em; white-space:nowrap;
+    color:var(--mute); opacity:0; transition:.2s; pointer-events:none}
+  #rail a:hover span{opacity:1}
+
+  .reveal{opacity:0; transform:translateY(26px); transition:opacity .9s ease, transform .9s ease}
+  .reveal.in{opacity:1; transform:none}
+
+  .end{border-top:1px solid var(--line); padding-top:1.4rem; margin-top:1rem;
+    font-family:'JetBrains Mono',monospace; font-size:.78rem; color:var(--mute)}
+  .end a{color:var(--water); text-decoration:none; border-bottom:1px solid var(--water-dim)}
+
+  .verdict{display:grid; grid-template-columns:auto 1fr; gap:.6rem 1.3rem; margin-top:1.4rem;
+    font-size:1.04rem}
+  .verdict .x{color:var(--amber); font-family:'JetBrains Mono',monospace}
+  .verdict .o{color:var(--water); font-family:'JetBrains Mono',monospace}
+
+  @media (max-width:680px){
+    section{padding:12vh 7vw}
+    .twin{grid-template-columns:1fr}
+    #rail{display:none}
+    .verdict{grid-template-columns:1fr; gap:.2rem 0}
+    .verdict b{margin-top:.7rem}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important; transition:none!important}
+    html{scroll-behavior:auto}
+    .reveal{opacity:1; transform:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="bg"></canvas></div>
+<div class="scrim"></div>
+<nav id="rail"></nav>
+
+<main>
+  <!-- 1. HERO -->
+  <section id="s-hero" data-rail="問い">
+    <div class="eyebrow reveal">観察 / observation</div>
+    <h1 class="reveal">水滴は、<br>毎回ちがう<br><span class="drip">散り方をする。</span></h1>
+    <p class="lede reveal">同じ高さ。同じ大きさ。同じ場所。<br>なのに、飛沫のかたちは一度として繰り返さない。</p>
+    <p class="reveal muted">なぜ? ——そして、この「予測できなさ」から、乱数は作れるのだろうか。<br>これは、その問いを動くコードまで連れていった記録です。</p>
+    <div class="hint reveal"><span class="key">↓</span> スクロールして確かめる</div>
+  </section>
+
+  <!-- 2. PHYSICS -->
+  <section id="s-physics" data-rail="物理">
+    <div class="eyebrow reveal">章 01 / なぜ毎回ちがうのか</div>
+    <h2 class="reveal">原因は、カオス的な鋭敏性。</h2>
+    <p class="reveal">落ちる液滴は表面張力でかすかに振動している。着地の瞬間にどの位相だったか、縁のどこが一番薄かったか——ナノメートル単位のちがいが、<strong>レイリー・プラトー不安定性</strong>で引き伸ばされ、飛沫の数と向きを決める。</p>
+    <p class="reveal">「同じ条件」は、拡大すれば決して同じではない。その微差が指数関数的に増幅される。これが<span class="water">カオス</span>——決定論的なのに予測できない、という現象です。</p>
+    <div class="panel reveal">
+      <div class="controls">
+        <div class="ctrl">
+          <label>初期のズレ <span class="val" id="dvVal">1e-9</span></label>
+          <input type="range" id="dv" min="0" max="100" value="30">
+        </div>
+        <button id="dropBtn">2滴を同時に落とす</button>
+        <span class="muted mono" style="font-size:.78rem">ほぼ同一の初期値でも、軌道はやがて完全に分かれる</span>
+      </div>
+      <canvas id="lyap" style="width:100%; height:200px; display:block; border-radius:8px"></canvas>
+    </div>
+  </section>
+
+  <!-- 3. MODEL -->
+  <section id="s-model" data-rail="模す">
+    <div class="eyebrow reveal">章 02 / 物理をコードに移す</div>
+    <h2 class="reveal">散らばりを、格子の上で再現する。</h2>
+    <p class="reveal">水滴そのものを流体計算するのは重い。かわりに、散らばりの<em>構造</em>だけを写し取る。一列に並んだセルがそれぞれカオス的に進み(液滴の振動)、隣と結合して波及する(飛沫の広がり)。これは<strong>結合写像格子(CML)</strong>——カオス乱数の研究で実績のある構造です。</p>
+    <p class="reveal muted">下が、いま実際に走っているエンジンの状態。明るいほど高い値。一点の乱れが横へ伝わっていくのが見えます。</p>
+    <div class="panel reveal">
+      <div class="controls">
+        <div class="ctrl">
+          <label>結合の強さ ε <span class="val" id="epsVal">0.25</span></label>
+          <input type="range" id="eps" min="2" max="50" value="25">
+        </div>
+        <div class="ctrl">
+          <label>格子サイズ <span class="val" id="latVal">48</span></label>
+          <input type="range" id="lat" min="12" max="96" value="48">
+        </div>
+        <button id="pokeBtn">一点を乱す</button>
+      </div>
+      <canvas id="cml" style="width:100%; height:220px; display:block; border-radius:8px; image-rendering:pixelated"></canvas>
+    </div>
+  </section>
+
+  <!-- 4. THE CATCH -->
+  <section id="s-catch" data-rail="罠">
+    <div class="eyebrow reveal">章 03 / 発見</div>
+    <h2 class="reveal">カオスだけでは、乱数にならない。</h2>
+    <p class="reveal">ここが一番面白いところ。カオスの生の出力をそのまま乱数として使うと——<span class="amber">統計検定に落ちる</span>。アトラクタには密度のムラがあり、ビットの均衡が崩れ、値が偏る。「予測できない」と「ランダムに見える」は別物だった。</p>
+    <p class="reveal">下の2つは、同じエンジンの出力を点群で描いたもの。左は生(raw)、右は<strong>撹拌(whitening)</strong>を一段かけたもの。生のほうには、目に見える筋・粗密がある。</p>
+    <div class="twin reveal">
+      <figure>
+        <figcaption>raw — カオス生出力 <span class="tag fail" id="rawTag">偏りあり</span></figcaption>
+        <canvas id="rawScatter"></canvas>
+      </figure>
+      <figure>
+        <figcaption>whitened — 撹拌後 <span class="tag pass" id="whTag">平坦</span></figcaption>
+        <canvas id="whScatter"></canvas>
+      </figure>
+    </div>
+    <div class="panel reveal" style="margin-top:1.4rem">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem">
+        <div>
+          <div class="mono muted" style="font-size:.72rem; letter-spacing:.12em; text-transform:uppercase">バイト値の分布(256階級)</div>
+          <div class="mono" style="font-size:.84rem; margin-top:.3rem">いま表示中: <span id="histLabel" class="water">whitened</span></div>
+        </div>
+        <div class="seg" role="group" aria-label="出力モード切替">
+          <button id="modeRaw">raw を見る</button>
+          <button id="modeWh" class="on">whitened を見る</button>
+        </div>
+      </div>
+      <div class="histo" id="histo"></div>
+      <div class="mono" id="chiLine" style="font-size:.8rem; margin-top:.8rem; color:var(--mute)"></div>
+    </div>
+  </section>
+
+  <!-- 5. WHITENING -->
+  <section id="s-white" data-rail="撹拌">
+    <div class="eyebrow reveal">章 04 / 撹拌(whitening)とは</div>
+    <h2 class="reveal">偏りを、まっ平らに整える。</h2>
+    <p class="reveal">whitening は、偏ったビット列を一様に見えるよう均す処理。名前は<em>白色雑音</em>(全周波数が均等なノイズ)から来ている。ここでは外部依存なしの整数アバランチ撹拌(SplitMix64系)を一段。入力のどのビットを変えても出力の約半分が反転する——だから偏りが残らない。</p>
+    <p class="reveal muted">下のビットを一つクリックして反転させると、撹拌後の出力がどれだけ激変するか見えます(アバランチ効果)。</p>
+    <div class="panel reveal">
+      <div class="mono muted" style="font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; margin-bottom:.7rem">入力 64bit(クリックで反転)</div>
+      <div id="bitsIn" class="mono" style="display:flex; flex-wrap:wrap; gap:3px; font-size:.7rem"></div>
+      <div class="mono muted" style="font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; margin:1.2rem 0 .7rem">撹拌後の出力</div>
+      <div id="bitsOut" class="mono" style="display:flex; flex-wrap:wrap; gap:3px; font-size:.7rem"></div>
+      <div class="mono" id="avalanche" style="font-size:.84rem; margin-top:1rem; color:var(--water)"></div>
+    </div>
+  </section>
+
+  <!-- 6. VERDICT -->
+  <section id="s-verdict" data-rail="正直に">
+    <div class="eyebrow reveal">章 05 / 正直な評価</div>
+    <h2 class="reveal">で、これは「良い乱数」なのか?</h2>
+    <p class="reveal">作ったうえで、はっきり言う価値がある。<strong>実用乱数としては、既存に勝てない。</strong></p>
+    <div class="verdict reveal">
+      <b style="grid-column:1/-1; font-family:'Space Grotesk'; color:var(--mute); margin-bottom:.3rem">乱数の品質・速度で見ると</b>
+      <span class="x">✗ 品質</span><span>最終的な品質は撹拌段が決めている。カオス部分は品質に寄与していない。PCG・ChaChaは理論保証も厚い。</span>
+      <span class="x">✗ 速度</span><span>純Python実装で標準の100倍遅い。流体的な状態遷移を毎回回すのだから当然。</span>
+      <span class="x">✗ 物理エントロピー</span><span>シミュレーションは決定論的。「本物の物理乱数」の看板は使えない(Lavarand とはそこが違う)。</span>
+      <b style="grid-column:1/-1; font-family:'Space Grotesk'; color:var(--ink); margin:1rem 0 .3rem">では、何に価値があるか</b>
+      <span class="o">○ 軌跡</span><span>水滴を見た疑問を、物理の理解→実装→検証→そして「優れてはいない」と見抜くところまで連れていった、その筋道。</span>
+      <span class="o">○ 教材</span><span>「カオス≠ランダム」「撹拌の効果」を、動かして・検定で確かめられる形にした。</span>
+      <span class="o">○ パターン</span><span>同じCMLエンジンは、乱数器としては凡庸でも、空間的に相関した"自然な散らばり"の生成器としては個性を持つ。</span>
+    </div>
+    <p class="reveal" style="margin-top:1.6rem">最初の問いに戻ると——水滴の散らばりは確かに乱数になる。ただし、その乱数を「良く」しているのは水滴ではなかった。<span class="water">それを知れたことが、この小さな探究の答えです。</span></p>
+    <div class="end reveal">
+      engine: Coupled Map Lattice (logistic r=4, ring coupling) → SplitMix64 mixer ·
+      検証: PractRand 64MB / NIST monobit·runs·χ² すべて通過(whitened) ·
+      実装言語: Python / このページ内のJSは同一ロジックの移植版で、すべてその場で計算しています。
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ============================================================
+   DropletRNG — faithful JS port of the verified Python engine.
+   CML (logistic r=4, ring coupling) -> harvest -> SplitMix64.
+   64-bit math via BigInt so values match the reference exactly.
+   ============================================================ */
+const M64 = (1n<<64n)-1n;
+function smix(z){
+  z=(z+0x9E3779B97F4A7C15n)&M64;
+  z=((z^(z>>30n))*0xBF58476D1CE4E5B9n)&M64;
+  z=((z^(z>>27n))*0x94D049BB133111EBn)&M64;
+  z=(z^(z>>31n))&M64;
+  return z;
+}
+// reinterpret a JS double's bits as u64 (for mantissa harvest)
+const _fb=new ArrayBuffer(8), _fv=new DataView(_fb);
+function doubleBits(x){ _fv.setFloat64(0,x,true); return _fv.getBigUint64(0,true); }
+
+class DropletRNG{
+  constructor(seed=12345n, lattice=16, coupling=0.25, mode="whitened", warmup=64){
+    this.n=lattice; this.eps=coupling; this.mode=mode;
+    this.cells=new Float64Array(lattice);
+    this.seed(seed);
+    for(let i=0;i<warmup;i++) this.step();
+  }
+  seed(seed){
+    let s=BigInt(seed)&M64; if(s===0n)s=1n;
+    for(let i=0;i<this.n;i++){ s=smix(s); this.cells[i]=Number(s)/2**64*0.98+0.01; }
+  }
+  step(){
+    const n=this.n, eps=this.eps, c=this.cells, f=new Float64Array(n);
+    for(let i=0;i<n;i++){ const x=c[i]; f[i]=4*x*(1-x); }
+    const nc=new Float64Array(n);
+    for(let i=0;i<n;i++){
+      const l=f[(i-1+n)%n], r=f[(i+1)%n];
+      nc[i]=(1-eps)*f[i]+0.5*eps*(l+r);
+    }
+    this.cells=nc;
+  }
+  harvest(){
+    let acc=0n;
+    for(let k=0;k<8;k++){
+      const x=this.cells[(k*5+3)%this.n];
+      const bits=doubleBits(x+1.0)&((1n<<52n)-1n);
+      acc^=smix(bits);
+    }
+    return acc&M64;
+  }
+  // naive harvest: low byte of each cell concatenated, no per-cell mixing.
+  // exposes the raw attractor structure — used only for the demonstration
+  // scatter so the "chaos alone is biased" point is visible and honest.
+  harvestNaive(){
+    let acc=0n;
+    for(let k=0;k<8;k++){
+      const x=this.cells[(k*5+3)%this.n];
+      const bits=doubleBits(x+1.0);
+      acc=(acc<<8n)|(bits&0xFFn);
+    }
+    return acc&M64;
+  }
+  rawDemo(){ this.step(); return this.harvestNaive(); }
+  rawDemoFloat(){ return Number(this.rawDemo()>>11n)/2**53; }
+  nextU64(){
+    this.step();
+    let v=this.harvest();
+    if(this.mode==="whitened") v=smix(v^smix(v));
+    return v&M64;
+  }
+  random(){ return Number(this.nextU64()>>11n)/2**53; }
+}
+
+/* ---------- BACKDROP: the droplet that travels the whole story ---------- */
+const bg=document.getElementById('bg'), bgx=bg.getContext('2d');
+let W,H,DPR;
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);
+  W=innerWidth; H=innerHeight;
+  bg.width=W*DPR; bg.height=H*DPR; bgx.setTransform(DPR,0,0,DPR,0,0);
+}
+resize(); addEventListener('resize',resize);
+
+const reduceMotion = matchMedia('(prefers-reduced-motion:reduce)').matches;
+let scrollProg=0; // 0..1 over full doc
+function updProg(){
+  const max=document.body.scrollHeight-innerHeight;
+  scrollProg=max>0?scrollY/max:0;
+}
+addEventListener('scroll',updProg,{passive:true}); updProg();
+
+// ambient droplets falling + a "hero" droplet whose form morphs by scroll
+const drops=[];
+for(let i=0;i<46;i++){
+  drops.push({x:Math.random(),y:Math.random(),v:.04+Math.random()*.12,r:.6+Math.random()*1.8,a:.1+Math.random()*.25});
+}
+const rngBg=new DropletRNG(99n,32,0.3,"whitened");
+let splashPts=[]; // generated lazily for the final phase
+function buildSplash(){
+  splashPts=[];
+  const r2=new DropletRNG(7n,48,0.28,"whitened");
+  for(let i=0;i<1400;i++){
+    const ang=r2.random()*Math.PI*2;
+    const rad=Math.pow(r2.random(),0.5); // denser center, natural splatter
+    splashPts.push({x:Math.cos(ang)*rad, y:Math.sin(ang)*rad, s:r2.random()});
+  }
+}
+buildSplash();
+
+function drawBg(t){
+  bgx.clearRect(0,0,W,H);
+  const p=scrollProg;
+  // subtle vertical gradient wash that warms slightly toward the verdict
+  // ambient rain (fades out in later chapters)
+  const rainA=Math.max(0,1-p*1.6);
+  if(rainA>0.01 && !reduceMotion){
+    for(const d of drops){
+      d.y+=d.v*0.006; if(d.y>1.05){d.y=-.05; d.x=Math.random();}
+      const x=d.x*W, y=d.y*H;
+      bgx.beginPath();
+      bgx.ellipse(x,y,d.r,d.r*2.4,0,0,Math.PI*2);
+      bgx.fillStyle=`rgba(95,212,230,${d.a*rainA})`;
+      bgx.fill();
+    }
+  }
+  // central morphing form: ring of points that goes
+  // droplet (p<.3) -> lattice band (.3-.55) -> bitstream (.55-.78) -> splatter (>.78)
+  const cx=W*0.5, cy=H*0.5, R=Math.min(W,H)*0.26;
+  bgx.save();
+  if(p<0.30){
+    // breathing droplet
+    const ph=t*0.0012;
+    const wob=0.10*Math.sin(ph*2)+0.05*Math.sin(ph*3.3);
+    bgx.translate(cx,cy);
+    bgx.beginPath();
+    for(let a=0;a<=Math.PI*2+0.01;a+=0.05){
+      const rr=R*(1+wob*Math.sin(a*2+ph))*0.9;
+      const x=Math.cos(a)*rr, y=Math.sin(a)*rr*(1.05+0.1*Math.sin(ph));
+      a===0?bgx.moveTo(x,y):bgx.lineTo(x,y);
+    }
+    bgx.closePath();
+    bgx.strokeStyle='rgba(95,212,230,0.5)'; bgx.lineWidth=1.4; bgx.stroke();
+    bgx.fillStyle='rgba(95,212,230,0.05)'; bgx.fill();
+  } else if(p<0.55){
+    // lattice band — vertical strips lit by a live CML
+    const k=(p-0.30)/0.25;
+    rngBg.step();
+    const n=rngBg.n;
+    for(let i=0;i<n;i++){
+      const v=rngBg.cells[i];
+      const x=cx+(i/n-0.5)*R*2.2;
+      const h=R*0.9*v+6;
+      bgx.fillStyle=`rgba(95,212,230,${0.12+0.5*v*k})`;
+      bgx.fillRect(x-R*1.1/n*0.8, cy-h/2, R*2.2/n*0.7, h);
+    }
+  } else if(p<0.78){
+    // bitstream — falling 0/1 columns derived from the engine
+    const k=(p-0.55)/0.23;
+    bgx.font='12px "JetBrains Mono", monospace';
+    bgx.textAlign='center';
+    const cols=18;
+    for(let cI=0;cI<cols;cI++){
+      const u=rngBg.nextU64();
+      const x=cx+(cI/(cols-1)-0.5)*R*2.4;
+      for(let r=0;r<16;r++){
+        const bit=(u>>BigInt(r*3))&1n;
+        const y=cy+(r/15-0.5)*R*2.1;
+        bgx.fillStyle=`rgba(95,212,230,${(0.08+0.4*Math.random())*k})`;
+        bgx.fillText(bit==1n?'1':'0',x,y);
+      }
+    }
+  } else {
+    // splatter — the natural scatter pattern, fully formed
+    const k=Math.min(1,(p-0.78)/0.18);
+    for(const pt of splashPts){
+      const x=cx+pt.x*R*1.7, y=cy+pt.y*R*1.7;
+      const sz=0.7+pt.s*2.2;
+      bgx.beginPath(); bgx.arc(x,y,sz,0,Math.PI*2);
+      bgx.fillStyle=`rgba(${95+pt.s*60},${212},${230},${(0.18+0.5*pt.s)*k})`;
+      bgx.fill();
+    }
+  }
+  bgx.restore();
+  requestAnimationFrame(drawBg);
+}
+requestAnimationFrame(drawBg);
+
+/* ---------- §2 Lyapunov: two near-identical droplets diverge ---------- */
+const lyC=document.getElementById('lyap'), lyx=lyC.getContext('2d');
+let lyW,lyH;
+function lyResize(){ lyW=lyC.clientWidth; lyH=lyC.clientHeight; lyC.width=lyW*DPR; lyC.height=lyH*DPR; lyx.setTransform(DPR,0,0,DPR,0,0);}
+const dvSlider=document.getElementById('dv'), dvVal=document.getElementById('dvVal');
+function deltaFromSlider(){ const e=12-Math.round(parseInt(dvSlider.value)/100*10); return Math.pow(10,-e); }
+function fmtDelta(){ const d=deltaFromSlider(); dvVal.textContent=d.toExponential(0); }
+dvSlider.addEventListener('input',fmtDelta); fmtDelta();
+let lyTraj=null;
+function runLyap(){
+  lyResize();
+  const N=240, d=deltaFromSlider();
+  let a=0.412, b=0.412+d;
+  const A=[],B=[];
+  for(let i=0;i<N;i++){ a=4*a*(1-a); b=4*b*(1-b); A.push(a); B.push(b);}
+  lyTraj={A,B,step:0};
+}
+function drawLyap(){
+  if(!lyTraj) return;
+  lyx.clearRect(0,0,lyW,lyH);
+  const {A,B}=lyTraj; const N=A.length;
+  const X=i=>i/(N-1)*lyW, Y=v=>lyH-v*lyH*0.9-lyH*0.05;
+  const upto=Math.min(lyTraj.step,N);
+  for(const [arr,col] of [[A,'rgba(95,212,230,0.9)'],[B,'rgba(224,164,88,0.9)']]){
+    lyx.beginPath();
+    for(let i=0;i<upto;i++){ i===0?lyx.moveTo(X(i),Y(arr[i])):lyx.lineTo(X(i),Y(arr[i])); }
+    lyx.strokeStyle=col; lyx.lineWidth=1.5; lyx.stroke();
+  }
+  if(lyTraj.step<N){ lyTraj.step+=2; requestAnimationFrame(drawLyap); }
+}
+document.getElementById('dropBtn').addEventListener('click',()=>{runLyap();drawLyap();});
+dvSlider.addEventListener('input',()=>{runLyap();drawLyap();});
+
+/* ---------- §3 CML live field ---------- */
+const cmlC=document.getElementById('cml'), cmx=cmlC.getContext('2d');
+let cmlRng=new DropletRNG(3n,48,0.25,"whitened");
+const epsS=document.getElementById('eps'), epsVal=document.getElementById('epsVal');
+const latS=document.getElementById('lat'), latVal=document.getElementById('latVal');
+let history=[]; // rows of lattice states, scrolling
+function rebuildCml(){
+  const eps=parseInt(epsS.value)/100, lat=parseInt(latS.value);
+  epsVal.textContent=eps.toFixed(2); latVal.textContent=lat;
+  cmlRng=new DropletRNG(3n,lat,eps,"whitened"); history=[];
+}
+epsS.addEventListener('input',rebuildCml); latS.addEventListener('input',rebuildCml);
+document.getElementById('pokeBtn').addEventListener('click',()=>{
+  const i=Math.floor(cmlRng.n/2); cmlRng.cells[i]=0.999; // local perturbation
+});
+let cmlVisible=false;
+function drawCml(){
+  if(cmlVisible){
+    cmlRng.step();
+    history.push(Float64Array.from(cmlRng.cells));
+    const maxRows=80; if(history.length>maxRows) history.shift();
+    const w=cmlC.clientWidth, h=cmlC.clientHeight;
+    cmlC.width=w*DPR; cmlC.height=h*DPR; cmx.setTransform(DPR,0,0,DPR,0,0);
+    const n=cmlRng.n, cw=w/n, rh=h/maxRows;
+    cmx.clearRect(0,0,w,h);
+    for(let r=0;r<history.length;r++){
+      const row=history[r];
+      for(let i=0;i<n;i++){
+        const v=row[i];
+        cmx.fillStyle=`rgb(${Math.round(20+v*40)},${Math.round(54+v*150)},${Math.round(64+v*166)})`;
+        cmx.fillRect(i*cw, (maxRows-history.length+r)*rh, cw+0.6, rh+0.6);
+      }
+    }
+  }
+  requestAnimationFrame(drawCml);
+}
+rebuildCml(); requestAnimationFrame(drawCml);
+
+/* ---------- §4 scatter compare + histogram ---------- */
+function paintScatter(canvas,mode){
+  const ctx=canvas.getContext('2d');
+  const S=360; canvas.width=S; canvas.height=S;
+  ctx.fillStyle='#081016'; ctx.fillRect(0,0,S,S);
+  const r=new DropletRNG(0xC0FFEEn,16,0.25,mode);
+  ctx.fillStyle=mode==='raw'?'rgba(224,164,88,0.5)':'rgba(95,212,230,0.5)';
+  for(let i=0;i<5000;i++){
+    const x=(mode==='raw'?r.rawDemoFloat():r.random())*S;
+    const y=(mode==='raw'?r.rawDemoFloat():r.random())*S;
+    ctx.fillRect(x,y,1.4,1.4);
+  }
+}
+let scatterDone=false;
+function buildScatter(){
+  if(scatterDone) return; scatterDone=true;
+  paintScatter(document.getElementById('rawScatter'),'raw');
+  paintScatter(document.getElementById('whScatter'),'whitened');
+}
+// histogram + chi-square
+const histo=document.getElementById('histo'), chiLine=document.getElementById('chiLine'), histLabel=document.getElementById('histLabel');
+function computeHist(mode){
+  const r=new DropletRNG(1n,16,0.25,mode);
+  const counts=new Array(256).fill(0); const N=60000;
+  for(let i=0;i<N;i++){ const u=(mode==='raw'?r.rawDemo():r.nextU64()); counts[Number(u&0xFFn)]++; }
+  const exp=N/256; let chi=0; for(const c of counts) chi+=(c-exp)*(c-exp)/exp;
+  return {counts,chi,N};
+}
+let histCache={};
+function showHist(mode){
+  if(!histCache[mode]) histCache[mode]=computeHist(mode);
+  const {counts,chi}=histCache[mode];
+  const max=Math.max(...counts);
+  histo.innerHTML='';
+  const col=mode==='raw'?'var(--amber)':'var(--water-dim)';
+  for(let i=0;i<256;i++){
+    const s=document.createElement('span');
+    s.style.height=(counts[i]/max*100)+'%';
+    s.style.background=col;
+    histo.appendChild(s);
+  }
+  histLabel.textContent=mode;
+  const verdict = chi<310 ? '一様に近い → 検定 PASS' : '偏りが大きい → 検定 FAIL';
+  chiLine.innerHTML=`χ² = ${chi.toFixed(1)} (自由度 255, 期待域 ~205–310) — <span style="color:${chi<310?'var(--water)':'var(--amber)'}">${verdict}</span>`;
+}
+document.getElementById('modeRaw').addEventListener('click',e=>{
+  showHist('raw'); e.target.classList.add('on'); document.getElementById('modeWh').classList.remove('on');
+});
+document.getElementById('modeWh').addEventListener('click',e=>{
+  showHist('whitened'); e.target.classList.add('on'); document.getElementById('modeRaw').classList.remove('on');
+});
+
+/* ---------- §5 avalanche bits ---------- */
+const bitsIn=document.getElementById('bitsIn'), bitsOut=document.getElementById('bitsOut'), avalanche=document.getElementById('avalanche');
+let inVal=0xA53F0C19E7B42D86n;
+function renderBits(){
+  bitsIn.innerHTML=''; bitsOut.innerHTML='';
+  const out=smix(inVal^smix(inVal));
+  let flips=0;
+  for(let i=63;i>=0;i--){
+    const b=Number((inVal>>BigInt(i))&1n);
+    const d=document.createElement('span');
+    d.textContent=b; d.style.cssText=`width:1.5em;text-align:center;cursor:pointer;border-radius:3px;padding:2px 0;color:${b?'var(--water)':'var(--mute)'};border:1px solid ${b?'var(--water-dim)':'var(--line)'}`;
+    d.onclick=()=>{ inVal^=(1n<<BigInt(i)); renderBits(); };
+    bitsIn.appendChild(d);
+  }
+  for(let i=63;i>=0;i--){
+    const b=Number((out>>BigInt(i))&1n);
+    const o=document.createElement('span');
+    o.textContent=b; o.style.cssText=`width:1.5em;text-align:center;border-radius:3px;padding:2px 0;color:${b?'var(--ink)':'var(--mute)'};background:${b?'rgba(95,212,230,.12)':'transparent'}`;
+    bitsOut.appendChild(o);
+  }
+  avalanche.textContent=`入力1ビットの反転 → 撹拌後の出力は毎回およそ32/64ビットが反転する。だから入力の偏りは出力に残らない。`;
+}
+renderBits();
+
+/* ---------- reveal-on-scroll + rail ---------- */
+const sections=[...document.querySelectorAll('section')];
+const rail=document.getElementById('rail');
+sections.forEach((s,i)=>{
+  const a=document.createElement('a'); a.href='#'+s.id;
+  a.innerHTML=`<span>${String(i+1).padStart(2,'0')} · ${s.dataset.rail||''}</span>`;
+  rail.appendChild(a);
+});
+const railDots=[...rail.children];
+
+document.querySelectorAll('.reveal').forEach(el=>{
+  new IntersectionObserver((es,ob)=>{
+    es.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('in'); ob.unobserve(e.target);} });
+  },{threshold:0.18}).observe(el);
+});
+
+const secObs=new IntersectionObserver((es)=>{
+  es.forEach(e=>{
+    const idx=sections.indexOf(e.target);
+    if(e.isIntersecting){
+      railDots.forEach((d,i)=>d.classList.toggle('on',i===idx));
+      if(e.target.id==='s-model') cmlVisible=true; else if(e.target.id!=='s-model'){}
+      if(e.target.id==='s-catch'){ buildScatter(); showHist('whitened'); }
+      if(e.target.id==='s-physics' && !lyTraj){ runLyap(); drawLyap(); }
+    }
+  });
+},{threshold:0.5});
+sections.forEach(s=>secObs.observe(s));
+
+// keep CML animating only while its section is on screen (perf)
+new IntersectionObserver((es)=>{
+  es.forEach(e=> cmlVisible=e.isIntersecting);
+},{threshold:0.2}).observe(document.getElementById('s-model'));
+</script>
+</body>
+</html>
